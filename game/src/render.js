@@ -178,17 +178,18 @@ function drawHud(ctx, game, now) {
   ctx.strokeStyle = PALETTE.gold; ctx.lineWidth = 2.6; ctx.stroke();
   text(ctx, left === 0 ? 'ALL FOUND!' : `${left} TO FIND`, 640, 38, 34, PALETTE.paper, 'center', 'bold', 'Georgia, serif');
   text(ctx, `${game.found.size} of ${total} differences marked`, 640, 64, 15, '#cfc6ff', 'center');
-  // clock + bar
+  // clock + bar, kept clear of the score block on its right: the bar ends
+  // at x=950 so SCORE (right-aligned at 1036) and STREAK never sit on it
   const urgent = game.secondsLeft <= 30 && game.screen === 'play';
   const clockColor = urgent && Math.floor(now * 2) % 2 === 0 ? PALETTE.coral : PALETTE.paper;
-  text(ctx, formatClock(game.secondsLeft), 922, 38, 36, clockColor, 'center', 'bold', 'Georgia, serif');
-  rr(ctx, 848, 62, 148, 13, 6.5); ctx.fillStyle = '#332a6e'; ctx.fill();
+  text(ctx, formatClock(game.secondsLeft), 899, 38, 36, clockColor, 'center', 'bold', 'Georgia, serif');
+  rr(ctx, 848, 62, 102, 13, 6.5); ctx.fillStyle = '#332a6e'; ctx.fill();
   const frac = Math.max(0, game.secondsLeft / difficulty.seconds);
   if (frac > 0) {
-    rr(ctx, 848, 62, Math.max(13, 148 * frac), 13, 6.5);
+    rr(ctx, 848, 62, Math.max(13, 102 * frac), 13, 6.5);
     ctx.fillStyle = urgent ? PALETTE.coral : PALETTE.teal; ctx.fill();
   }
-  text(ctx, 'TIME', 922, 92, 13, '#8f84d8', 'center');
+  text(ctx, 'TIME', 899, 92, 13, '#8f84d8', 'center');
   // score + streak
   text(ctx, `${game.score}`, 1036, 38, 32, PALETTE.gold, 'right', 'bold', 'Georgia, serif');
   text(ctx, 'SCORE', 1036, 66, 13, '#8f84d8', 'right');
@@ -295,8 +296,11 @@ export function drawMenu(ctx, save, difficultyIndex, now) {
     ctx.fillStyle = 'rgba(6,3,24,0.5)'; ctx.fill();
     ctx.save();
     rr(ctx, b.x, b.y, b.w, 148, 14); ctx.clip();
-    ctx.translate(b.x, b.y);
-    ctx.scale(b.w / PW, 148 / PH);
+    // cover-crop with one uniform scale, so the thumbnail keeps the
+    // scene's proportions instead of squashing it flat
+    const thumbScale = Math.max(b.w / PW, 148 / PH);
+    ctx.translate(b.x, b.y + (148 - PH * thumbScale) / 2);
+    ctx.scale(thumbScale, thumbScale);
     scene.paint(ctx, new Set(), now);
     ctx.restore();
     if (locked) {
@@ -308,11 +312,20 @@ export function drawMenu(ctx, save, difficultyIndex, now) {
     rr(ctx, b.x, b.y, b.w, b.h, 14);
     ctx.strokeStyle = PALETTE.hudEdge; ctx.lineWidth = 2.6; ctx.stroke();
     text(ctx, `${i + 1}. ${scene.name}`, b.x + 18, b.y + 172, 21, PALETTE.paper, 'left', 'bold', 'Georgia, serif');
-    text(ctx, scene.sub, b.x + 18, b.y + 198, 15, '#8f84d8');
     const stars = save.stars[scene.id] || 0;
     if (stars) drawStars(ctx, b.x + b.w - 62, b.y + 172, stars, 12);
     const best = save.best[scene.id];
-    if (best) text(ctx, `best ${best}`, b.x + b.w - 18, b.y + 204, 14, PALETTE.gold, 'right');
+    // keep the subtitle clear of the best-score tag on the same line
+    let sub = scene.sub;
+    if (best) {
+      ctx.font = 'bold 15px Verdana, sans-serif';
+      const maxSubWidth = b.w - 36 - 92;
+      while (sub.length > 4 && ctx.measureText(sub).width > maxSubWidth) {
+        sub = `${sub.slice(0, -2).trimEnd()}…`;
+      }
+    }
+    text(ctx, sub, b.x + 18, b.y + 198, 15, '#8f84d8');
+    if (best) text(ctx, `best ${best}`, b.x + b.w - 18, b.y + 198, 14, PALETTE.gold, 'right');
   });
   text(ctx, `Campaign score ${save.totalScore} · wrong click −5s · hints cost 150 · keyboard: arrows + Enter, H, P, M`,
     640, 696, 16, '#8f84d8', 'center');
