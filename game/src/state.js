@@ -50,24 +50,38 @@ export function remaining(game) {
 }
 
 // A click in panel coordinates. Returns 'found' | 'miss' | 'already'.
+// Several planted differences sit close enough that their click radii
+// overlap, so the click goes to the still-hidden difference it fits best
+// (smallest distance-to-radius ratio), never to whichever comes first in
+// the list; an already-found neighbour cannot block a hidden one. Only a
+// click that reaches no hidden difference but lands on a found one counts
+// as 'already'.
 export function markAt(game, panel, x, y, now) {
   const difficulty = DIFFICULTIES[game.difficultyIndex];
+  let best = null; // { index, diff, ratio } of the best-fitting hidden diff
+  let onFound = false;
   for (const index of game.active) {
     const diff = SCENES[game.sceneIndex].diffs[index];
+    const reach = diff.r * difficulty.tolerance;
     const dist = Math.hypot(x - diff.x, y - diff.y);
-    if (dist <= diff.r * difficulty.tolerance) {
-      if (game.found.has(index)) return 'already';
-      game.found.add(index);
-      game.streak += 1;
-      game.bestStreak = Math.max(game.bestStreak, game.streak);
-      const gained = SCORE.find + (game.streak - 1) * SCORE.streakStep;
-      game.score += gained;
-      game.lastFindLabel = diff.label;
-      game.flash = { x: diff.x, y: diff.y, panel, ok: true, startedAt: now, text: `+${gained}` };
-      if (game.hint && game.hint.diff === index) game.hint = null;
-      return 'found';
-    }
+    if (dist > reach) continue;
+    if (game.found.has(index)) { onFound = true; continue; }
+    const ratio = dist / reach;
+    if (!best || ratio < best.ratio) best = { index, diff, ratio };
   }
+  if (best) {
+    const { index, diff } = best;
+    game.found.add(index);
+    game.streak += 1;
+    game.bestStreak = Math.max(game.bestStreak, game.streak);
+    const gained = SCORE.find + (game.streak - 1) * SCORE.streakStep;
+    game.score += gained;
+    game.lastFindLabel = diff.label;
+    game.flash = { x: diff.x, y: diff.y, panel, ok: true, startedAt: now, text: `+${gained}` };
+    if (game.hint && game.hint.diff === index) game.hint = null;
+    return 'found';
+  }
+  if (onFound) return 'already';
   game.misses += 1;
   game.streak = 0;
   game.secondsLeft = Math.max(0, game.secondsLeft - SCORE.missSeconds);
